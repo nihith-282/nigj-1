@@ -1,0 +1,43 @@
+from flask import Flask, redirect, render_template_string, request, url_for
+import sqlite3
+
+app = Flask(__name__)
+DB = 'color_vault.db'
+
+PAGE = '''<!doctype html>
+<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Color Vault</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Arial,sans-serif;color:#1e1b4b;background:linear-gradient(135deg,#e0f2fe,#fce7f3,#ede9fe)}main{width:min(760px,92%);margin:45px auto}header{padding:28px;border-radius:24px;color:white;background:linear-gradient(120deg,#6d28d9,#ec4899);box-shadow:0 16px 35px #6d28d944}h1{margin:0 0 8px}.card{margin-top:22px;padding:24px;background:#ffffffdd;border-radius:20px;box-shadow:0 12px 28px #312e8130}label{display:block;font-weight:bold;margin:12px 0 7px}input,textarea{width:100%;padding:12px;border:2px solid #ddd6fe;border-radius:12px;font:inherit}input:focus,textarea:focus{outline:none;border-color:#ec4899}button{margin-top:14px;padding:11px 17px;border:0;border-radius:12px;background:#6d28d9;color:white;font-weight:bold;cursor:pointer}.delete{background:#ef4444;margin:0}.entry{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #e9e7ff}.entry:last-child{border:0}.entry h3{margin:0 0 6px}.entry p{margin:0;white-space:pre-wrap;color:#4c4a70}.empty{text-align:center;color:#6b7280}</style></head><body><main><header><h1>Color Vault</h1><p>Save your ideas, notes and little wins in one bright place.</p></header><section class="card"><h2>Add data</h2><form method="post" action="/add"><label>Title</label><input name="title" maxlength="100" required placeholder="What are you saving?"><label>Details</label><textarea name="note" rows="4" maxlength="2000" placeholder="Write it here..."></textarea><button>Save entry</button></form></section><section class="card"><h2>Saved entries</h2>{% for e in entries %}<article class="entry"><div><h3>{{ e['title'] }}</h3><p>{{ e['note'] }}</p></div><form method="post" action="/delete/{{ e['id'] }}"><button class="delete">Delete</button></form></article>{% else %}<p class="empty">Nothing saved yet. Add your first entry above.</p>{% endfor %}</section></main></body></html>'''
+
+def db():
+    con = sqlite3.connect(DB)
+    con.row_factory = sqlite3.Row
+    return con
+
+def setup():
+    with db() as con:
+        con.execute('CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT NOT NULL)')
+
+@app.get('/')
+def home():
+    with db() as con:
+        entries = con.execute('SELECT * FROM entries ORDER BY id DESC').fetchall()
+    return render_template_string(PAGE, entries=entries)
+
+@app.post('/add')
+def add():
+    title = request.form.get('title', '').strip()
+    note = request.form.get('note', '').strip()
+    if title:
+        with db() as con:
+            con.execute('INSERT INTO entries (title, note) VALUES (?, ?)', (title, note))
+    return redirect(url_for('home'))
+
+@app.post('/delete/<int:entry_id>')
+def delete(entry_id):
+    with db() as con:
+        con.execute('DELETE FROM entries WHERE id = ?', (entry_id,))
+    return redirect(url_for('home'))
+
+if __name__ == '__main__':
+    setup()
+    app.run(debug=True)
